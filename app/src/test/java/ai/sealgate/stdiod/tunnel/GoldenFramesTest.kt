@@ -106,6 +106,23 @@ class GoldenFramesTest {
     }
 
     @Test
+    fun serverHelloParsesWithGatewayMetadata() {
+        val raw = """
+            {
+                "type": "server_hello",
+                "protocol_version": 2,
+                "servers": [],
+                "update": {"latest": "0.6.26-beta.70", "min": null, "level": "recommended", "channel": "beta"},
+                "device_settings": {"keep_awake": false}
+            }
+        """.trimIndent()
+
+        val hello = parseTunnelFrame(raw) as ServerHello
+        assertEquals(PROTOCOL_VERSION, hello.protocolVersion)
+        assertTrue(hello.servers.isEmpty())
+    }
+
+    @Test
     fun mcpFrameBodyIsPreservedVerbatim() {
         val raw = File(goldenDir, "mcp_frame_request.json").readText()
         val frame = parseTunnelFrame(raw) as McpFrame

@@ -26,7 +26,7 @@ class BashModule(
                     JsonPrimitive(
                         "Execute a script in a virtual, in-memory Bash environment on this Android device. " +
                             "This is a limited Bash only: no Python or any other language runtime, and only a restricted subset of Bash. " +
-                            "Use device, battery, wifi, bluetooth, usb, camera, and (in private builds) computer commands for Android capabilities; run each " +
+                            "Use device, battery, wifi, bluetooth, usb, camera, audio, location, and (in private builds) computer commands for Android capabilities; run each " +
                             "namespace with --help for discovery. Files last only for the current tunnel run. There is " +
                             "no Android filesystem, process, language-runtime, or network access.",
                     ),

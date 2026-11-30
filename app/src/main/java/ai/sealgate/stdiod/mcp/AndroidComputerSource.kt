@@ -270,10 +270,10 @@ class AndroidComputerSource(context: Context) : ComputerSource {
         val status = status().payload
         val reason = when {
             !BuildConfig.COMPUTER_USE_AVAILABLE -> "computer control is unavailable in this build"
-            !ComputerUseSettings.isEnabled(appContext) -> "computer control is disabled in Mobile Tunnel"
+            !ComputerUseSettings.isEnabled(appContext) -> "computer control is disabled in Seal Gate Tunnel"
             status["device_locked"] == JsonPrimitive(true) -> "computer control stops while the device is locked"
             status["screen_interactive"] == JsonPrimitive(false) -> "computer control stops while the screen is off"
-            else -> "enable the Mobile Tunnel accessibility service in Android settings"
+            else -> "enable the Seal Gate Tunnel accessibility service in Android settings"
         }
         return ComputerOperationResult(
             payload = buildJsonObject {

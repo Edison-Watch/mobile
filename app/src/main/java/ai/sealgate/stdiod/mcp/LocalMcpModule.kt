@@ -98,6 +98,24 @@ object JsonRpc {
  * same way; subclasses supply the tool surface.
  */
 abstract class BaseMcpModule : LocalMcpModule {
+    protected fun toolDescriptor(
+        name: String,
+        description: String,
+        properties: Map<String, JsonObject> = emptyMap(),
+        required: List<String> = emptyList(),
+    ): JsonObject = buildJsonObject {
+        put("name", JsonPrimitive(name))
+        put("description", JsonPrimitive(description))
+        put("inputSchema", buildJsonObject {
+            put("type", JsonPrimitive("object"))
+            put("properties", JsonObject(properties))
+            put("additionalProperties", JsonPrimitive(false))
+            if (required.isNotEmpty()) {
+                put("required", buildJsonArray { required.forEach { add(JsonPrimitive(it)) } })
+            }
+        })
+    }
+
     /** `tools` array for `tools/list`. */
     protected abstract fun toolDescriptors(): JsonElement
 

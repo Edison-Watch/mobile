@@ -52,6 +52,9 @@ data class DesiredServer(
 data class ServerHello(
     @SerialName("protocol_version") val protocolVersion: Int,
     val servers: List<DesiredServer> = emptyList(),
+    // The gateway may send metadata alongside the version and server list.
+    val update: JsonObject? = null,
+    @SerialName("device_settings") val deviceSettings: JsonObject? = null,
 ) : TunnelFrame
 
 @Serializable

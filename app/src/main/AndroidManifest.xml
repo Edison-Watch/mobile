@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The wifi module reads radio state, link speed, and SSID. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- The bluetooth module reads adapter state and bonded devices and,
          with the control tools, connects to / scans for devices:
          legacy install-time permissions up to Android 11, the
@@ -27,8 +29,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Scan for BLE peripherals (Android 12+). neverForLocation asserts we do
          not use scan results to derive physical location - we only connect to
-         and control devices - so we need neither ACCESS_FINE_LOCATION nor the
-         location-derivation path. -->
+         and control devices. -->
     <uses-permission
         android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" />

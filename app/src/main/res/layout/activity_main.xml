@@ -9,6 +9,7 @@
     android:background="@color/baseline_black">
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/mainScroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:fillViewport="true"
@@ -202,6 +203,53 @@
                 android:contentDescription="@string/camera_control_title" />
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/locationControlPanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@color/outline_dark"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="10dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-condensed"
+                    android:text="@string/location_control_title"
+                    android:textColor="@color/wavelength_white"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/locationControlStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="monospace"
+                    android:text="@string/location_control_off"
+                    android:textColor="@color/graphene_grey"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/locationControlSwitch"
+                android:saveEnabled="false"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/location_control_title" />
+        </LinearLayout>
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tunnelButton"
             android:layout_width="match_parent"
@@ -241,6 +289,18 @@
                 android:textColor="@color/graphene_grey"
                 android:textSize="10sp" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/connectionPicker"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="start|center_vertical"
+                android:textAllCaps="false"
+                android:textColor="@color/core_cyan"
+                app:strokeColor="@color/outline_dark"
+                tools:text="Connection · Demo dashboard" />
+
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/gatewayUrlLayout"
                 style="@style/Widget.MobileTunnel.TextInputLayout"
@@ -251,6 +311,7 @@
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/gatewayUrlInput"
+                    android:saveEnabled="false"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fontFamily="monospace"
@@ -277,39 +338,6 @@
                 app:cornerRadius="4dp"
                 app:rippleColor="@color/cyan_pressed" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:fontFamily="monospace"
-                android:letterSpacing="0.16"
-                android:text="@string/api_key_advanced_label"
-                android:textAllCaps="true"
-                android:textColor="@color/graphene_grey"
-                android:textSize="10sp" />
-
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/apiKeyLayout"
-                style="@style/Widget.MobileTunnel.TextInputLayout"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:hint="@string/hint_api_key"
-                app:endIconMode="password_toggle">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/apiKeyInput"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:imeOptions="actionDone"
-                    android:inputType="textPassword"
-                    android:maxLines="1"
-                    android:textColor="@color/wavelength_white"
-                    android:textColorHint="@color/graphene_grey"
-                    android:textSize="14sp" />
-            </com.google.android.material.textfield.TextInputLayout>
-
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/signOutButton"
                 style="@style/Widget.Material3.Button.OutlinedButton"
@@ -326,6 +354,16 @@
                 app:cornerRadius="4dp"
                 app:strokeColor="@color/infra_red"
                 tools:visibility="visible" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/advancedSettingsButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/advanced_settings"
+                android:textAllCaps="false"
+                android:textColor="@color/graphene_grey" />
 
         </LinearLayout>
 

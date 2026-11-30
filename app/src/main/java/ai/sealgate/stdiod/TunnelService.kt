@@ -1,17 +1,21 @@
 package ai.sealgate.stdiod
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
@@ -21,6 +25,7 @@ import ai.sealgate.stdiod.mcp.AndroidCameraSource
 import ai.sealgate.stdiod.mcp.AndroidDeviceInfo
 import ai.sealgate.stdiod.mcp.AndroidUsbSource
 import ai.sealgate.stdiod.mcp.AndroidWifiSource
+import ai.sealgate.stdiod.mcp.AudioModule
 import ai.sealgate.stdiod.mcp.BatteryModule
 import ai.sealgate.stdiod.mcp.BashModule
 import ai.sealgate.stdiod.mcp.BluetoothModule
@@ -30,6 +35,7 @@ import ai.sealgate.stdiod.mcp.ComputerAccessibilityService
 import ai.sealgate.stdiod.mcp.ComputerModule
 import ai.sealgate.stdiod.mcp.DeviceInfoModule
 import ai.sealgate.stdiod.mcp.MobileCommandRouter
+import ai.sealgate.stdiod.mcp.LocationModule
 import ai.sealgate.stdiod.mcp.QuickJsMobileBashRuntime
 import ai.sealgate.stdiod.mcp.UsbModule
 import ai.sealgate.stdiod.mcp.WifiModule
@@ -67,17 +73,17 @@ class TunnelService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
 
-        if (intent?.action == ACTION_DISABLE_COMPUTER || intent?.action == ACTION_REFRESH_COMPUTER) {
+        if (intent?.action == ACTION_DISABLE_COMPUTER || intent?.action == ACTION_REFRESH_FOREGROUND) {
             if (intent.action == ACTION_DISABLE_COMPUTER) {
                 ComputerUseSettings.setEnabled(this, false)
                 ComputerAccessibilityService.disable()
             }
             val state = TunnelServiceState.state.value ?: TunnelState.Connecting
-            startForeground(NOTIFICATION_ID, buildNotification(state))
+            promoteToForeground(state)
             return START_STICKY
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification(TunnelState.Connecting))
+        promoteToForeground(TunnelState.Connecting)
 
         val config = intent?.let {
             TunnelConfig(
@@ -98,6 +104,27 @@ class TunnelService : LifecycleService() {
 
         // START_STICKY: keep the tunnel alive; the OS restarts us if killed.
         return START_STICKY
+    }
+
+    private fun promoteToForeground(state: TunnelState) {
+        val notification = buildNotification(state)
+        val dataSync = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            CameraSettings.isEnabled(this) &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            try {
+                ServiceCompat.startForeground(
+                    this, NOTIFICATION_ID, notification, dataSync or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA,
+                )
+                return
+            } catch (e: SecurityException) {
+                // A permission grant alone does not make a background start eligible for camera access.
+                Log.w(TAG, "Camera foreground access unavailable. Starting the tunnel without it.")
+            }
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, dataSync)
     }
 
     private fun connect(config: TunnelConfig) {
@@ -129,6 +156,8 @@ class TunnelService : LifecycleService() {
             add(BluetoothModule(AndroidBluetoothSource(this@TunnelService)))
             add(UsbModule(AndroidUsbSource(this@TunnelService)))
             add(CameraModule(AndroidCameraSource(this@TunnelService)))
+            add(AudioModule(this@TunnelService))
+            add(LocationModule(this@TunnelService))
             if (BuildConfig.COMPUTER_USE_AVAILABLE) {
                 add(ComputerModule(AndroidComputerSource(this@TunnelService)))
             }
@@ -336,7 +365,7 @@ class TunnelService : LifecycleService() {
         private const val NOTIFICATION_SCREEN_OFF_INTERVAL_MILLIS = 10_000L
         private const val BASH_RUNTIME_ASSET = "mobile-bash-runtime.js"
         private const val ACTION_DISABLE_COMPUTER = "ai.sealgate.stdiod.action.DISABLE_COMPUTER"
-        private const val ACTION_REFRESH_COMPUTER = "ai.sealgate.stdiod.action.REFRESH_COMPUTER"
+        private const val ACTION_REFRESH_FOREGROUND = "ai.sealgate.stdiod.action.REFRESH_FOREGROUND"
 
         /** Start the tunnel with the given config. */
         fun start(context: Context, config: TunnelConfig) {
@@ -353,9 +382,9 @@ class TunnelService : LifecycleService() {
             context.stopService(Intent(context, TunnelService::class.java))
         }
 
-        fun refreshComputerControl(context: Context) {
+        fun refreshForegroundState(context: Context) {
             context.startForegroundService(
-                Intent(context, TunnelService::class.java).setAction(ACTION_REFRESH_COMPUTER),
+                Intent(context, TunnelService::class.java).setAction(ACTION_REFRESH_FOREGROUND),
             )
         }
     }
