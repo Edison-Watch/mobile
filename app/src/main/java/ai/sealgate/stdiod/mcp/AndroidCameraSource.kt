@@ -53,7 +53,7 @@ class AndroidCameraSource(context: Context) : CameraSource {
     )
 
     override fun list(): CameraOperationResult {
-        if (!CameraSettings.isEnabled(appContext)) return gated("camera capture is disabled in Mobile Tunnel")
+        if (!CameraSettings.isEnabled(appContext)) return gated("camera capture is disabled in Seal Gate Tunnel")
         if (!hasPermission()) return gated("camera permission is not granted")
         val cameras = describeCameras() ?: return gated("cameras are unavailable on this device")
         if (cameras.isEmpty()) return gated("this device has no cameras")
@@ -93,7 +93,7 @@ class AndroidCameraSource(context: Context) : CameraSource {
     }
 
     override fun snap(options: CameraSnapOptions): CameraOperationResult {
-        if (!CameraSettings.isEnabled(appContext)) return gated("camera capture is disabled in Mobile Tunnel")
+        if (!CameraSettings.isEnabled(appContext)) return gated("camera capture is disabled in Seal Gate Tunnel")
         if (!hasPermission()) return gated("camera permission is not granted")
         val quality = options.quality ?: DEFAULT_QUALITY
         val zoom = options.zoom ?: 1.0

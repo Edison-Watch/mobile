@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.provider.Settings
 import android.util.AttributeSet
@@ -24,7 +26,7 @@ class TunnelVisualView @JvmOverloads constructor(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val gatewayDrawable: Drawable = requireNotNull(
         context.getDrawable(R.drawable.sealgate_logo),
-    ).mutate()
+    ).mutate().also { (it as? BitmapDrawable)?.setFilterBitmap(true) }
     private val disconnectedDrawable: Drawable = requireNotNull(
         context.getDrawable(R.drawable.ic_plug_disconnected),
     ).mutate()
@@ -35,8 +37,11 @@ class TunnelVisualView @JvmOverloads constructor(
     private val grid = context.getColor(R.color.grid_dark)
     private val grey = context.getColor(R.color.graphene_grey)
     private val black = context.getColor(R.color.baseline_black)
+    private val labelTypeface = Typeface.create("monospace", Typeface.BOLD)
+    private val phoneLabel = context.getString(R.string.tunnel_source_phone)
     private val density = resources.displayMetrics.density
     private var state: TunnelState? = null
+    private var destination = ""
     private var phase = 0f
     private var animator: ValueAnimator? = null
 
@@ -49,6 +54,12 @@ class TunnelVisualView @JvmOverloads constructor(
         if (state == newState) return
         state = newState
         updateAnimation()
+        invalidate()
+    }
+
+    fun setDestination(label: String) {
+        if (destination == label) return
+        destination = label
         invalidate()
     }
 
@@ -97,10 +108,11 @@ class TunnelVisualView @JvmOverloads constructor(
         val color = when (state) {
             TunnelState.Connected -> green
             TunnelState.Connecting -> amber
-            TunnelState.Disconnected, is TunnelState.Unauthorized, null -> red
+            TunnelState.Disconnected, is TunnelState.Unauthorized -> red
+            null -> grey
         }
         val startX = 48f * density
-        val endX = w - 64f * density
+        val endX = w - 67f * density
         paint.color = color
         paint.strokeWidth = 2f * density
         paint.style = Paint.Style.STROKE
@@ -113,10 +125,10 @@ class TunnelVisualView @JvmOverloads constructor(
         )
         canvas.drawLine(startX, centerY, endX, centerY, paint)
         paint.pathEffect = null
-        if (state == null || state == TunnelState.Disconnected || state is TunnelState.Unauthorized) {
-            drawDisconnectedPlug(canvas, w / 2f, centerY, color)
-        } else {
-            drawSecureLock(canvas, w / 2f, centerY, color)
+        when (state) {
+            TunnelState.Connected -> drawSecureLock(canvas, w / 2f, centerY, color)
+            TunnelState.Connecting -> Unit
+            else -> drawDisconnectedPlug(canvas, w / 2f, centerY, color)
         }
     }
 
@@ -193,7 +205,7 @@ class TunnelVisualView @JvmOverloads constructor(
     }
 
     private fun drawGateway(canvas: Canvas, w: Float, centerY: Float) {
-        val centerX = w - 31f * density
+        val centerX = w - 38f * density
         val size = 50f * density
         gatewayDrawable.setBounds(
             (centerX - size / 2f).toInt(),
@@ -205,16 +217,7 @@ class TunnelVisualView @JvmOverloads constructor(
         gatewayDrawable.alpha = 255
         gatewayDrawable.draw(canvas)
 
-        paint.color = grey
-        paint.textSize = sp(9f)
-        paint.typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-        paint.letterSpacing = 0.14f
-        paint.textAlign = Paint.Align.CENTER
-        canvas.drawText("SEALGATE", centerX, centerY + 43f * density, paint)
-        paint.textSize = sp(7f)
-        paint.letterSpacing = 0.1f
-        canvas.drawText("GATEWAY", centerX, centerY + 54f * density, paint)
-        paint.letterSpacing = 0f
+        drawLabel(canvas, destination, centerX, centerY, 72f * density)
     }
 
     private fun drawPhone(canvas: Canvas, centerY: Float) {
@@ -238,15 +241,18 @@ class TunnelVisualView @JvmOverloads constructor(
             centerY + 10f * density,
             paint,
         )
+        drawLabel(canvas, phoneLabel, centerX, centerY, 54f * density)
+    }
+
+    private fun drawLabel(canvas: Canvas, label: String, centerX: Float, centerY: Float, maxWidth: Float) {
         paint.color = grey
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.CENTER
-        paint.typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-        paint.textSize = sp(9f)
-        paint.letterSpacing = 0.14f
-        canvas.drawText("THIS", centerX, centerY + 43f * density, paint)
-        canvas.drawText("PHONE", centerX, centerY + 54f * density, paint)
-        paint.letterSpacing = 0f
+        paint.typeface = labelTypeface
+        paint.textSize = sp(11f)
+        val labelWidth = paint.measureText(label)
+        if (labelWidth > maxWidth) paint.textSize *= maxWidth / labelWidth
+        canvas.drawText(label, centerX, centerY + 43f * density, paint)
     }
 
     private fun updateAnimation() {
@@ -260,7 +266,7 @@ class TunnelVisualView @JvmOverloads constructor(
             !animationsEnabled()
         ) return
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = if (state == TunnelState.Connected) 2400L else 1800L
+            duration = if (state == TunnelState.Connected) 4200L else 3000L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener {

@@ -12,6 +12,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,10 +21,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnNextLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withResumed
 import ai.sealgate.stdiod.databinding.ActivityMainBinding
+import ai.sealgate.stdiod.databinding.DialogApiKeyBinding
 import ai.sealgate.stdiod.tunnel.DeviceAuthClient
 import ai.sealgate.stdiod.tunnel.DeviceIdentityStore
 import ai.sealgate.stdiod.tunnel.GatewayUrls
@@ -46,6 +50,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private var tunnelState: TunnelState? = null
+    private var diagramGatewayUrl = TunnelSettings.DEFAULT_GATEWAY_URL
     private var signInJob: Job? = null
     private var syncingComputerControlSwitch = false
     private var syncingCameraSwitch = false
@@ -64,10 +69,18 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* best effort */ }
 
     private val requestCameraPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { renderCameraControl() }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            renderCameraControl()
+            if (granted && TunnelServiceState.state.value != null) {
+                TunnelService.refreshForegroundState(this)
+            }
+        }
 
     private val requestBluetoothPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { /* best effort */ }
+
+    private val requestLocationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { renderLocationControl() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,10 +95,8 @@ class MainActivity : AppCompatActivity() {
         maybeRequestNotificationPermission()
         maybeRequestBluetoothPermission()
 
-        val stored = TunnelSettings.load(this)
-        binding.gatewayUrlInput.setText(stored.gatewayUrl)
-        binding.apiKeyInput.setText(stored.authToken)
-        binding.settingsPanel.visibility = if (stored.isValid()) View.GONE else View.VISIBLE
+        renderConnection()
+        binding.connectionPicker.setOnClickListener { showConnections() }
 
         binding.computerControlPanel.visibility =
             if (BuildConfig.COMPUTER_USE_AVAILABLE) View.VISIBLE else View.GONE
@@ -95,7 +106,7 @@ class MainActivity : AppCompatActivity() {
                 if (syncingComputerControlSwitch) return@setOnCheckedChangeListener
                 ComputerUseSettings.setEnabled(this, enabled)
                 if (!enabled) ComputerAccessibilityService.disable()
-                if (TunnelServiceState.state.value != null) TunnelService.refreshComputerControl(this)
+                if (TunnelServiceState.state.value != null) TunnelService.refreshForegroundState(this)
                 renderComputerControl()
                 if (enabled && !ComputerAccessibilityService.isConnected()) {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -111,9 +122,21 @@ class MainActivity : AppCompatActivity() {
             renderCameraControl()
             if (enabled && !hasCameraPermission()) {
                 requestCameraPermission.launch(Manifest.permission.CAMERA)
+            } else if (TunnelServiceState.state.value != null) {
+                TunnelService.refreshForegroundState(this)
             }
         }
         renderCameraControl()
+
+        binding.locationControlSwitch.isChecked = LocationSettings.isEnabled(this)
+        binding.locationControlSwitch.setOnCheckedChangeListener { _, enabled ->
+            LocationSettings.setEnabled(this, enabled)
+            renderLocationControl()
+            if (enabled && !LocationSettings.hasPermission(this)) {
+                requestLocationPermission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+        }
+        renderLocationControl()
 
         binding.swipeRefresh.setColorSchemeResources(R.color.core_cyan)
         binding.swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.baseline_black)
@@ -137,11 +160,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.settingsButton.setOnClickListener {
-            val showing = binding.settingsPanel.visibility == View.VISIBLE
-            binding.settingsPanel.visibility = if (showing) View.GONE else View.VISIBLE
-            binding.settingsButton.contentDescription = getString(
-                if (showing) R.string.action_show_settings else R.string.action_hide_settings,
-            )
+            if (binding.settingsPanel.visibility == View.VISIBLE) {
+                setSettingsVisible(false)
+            } else {
+                openSettings()
+            }
+        }
+
+        binding.advancedSettingsButton.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.advanced_settings)
+                .setItems(arrayOf(getString(R.string.api_key_advanced_label))) { _, _ -> showApiKeyDialog() }
+                .setNegativeButton(R.string.action_close, null)
+                .show()
         }
 
         binding.connectionInfoButton.setOnClickListener {
@@ -178,21 +209,16 @@ class MainActivity : AppCompatActivity() {
             }
             val config = configFromInputs()
             binding.gatewayUrlLayout.error = null
-            binding.apiKeyLayout.error = null
             if (!config.isValid()) {
                 if (!config.gatewayUrl.startsWith("wss://") && !config.gatewayUrl.startsWith("ws://")) {
                     binding.gatewayUrlLayout.error = getString(R.string.error_gateway_url)
+                } else if (config.authToken.isBlank()) {
+                    Toast.makeText(this, R.string.sign_in_to_connect, Toast.LENGTH_SHORT).show()
                 }
-                if (config.authToken.isBlank()) {
-                    binding.apiKeyLayout.error = getString(R.string.error_api_key)
-                }
-                binding.settingsPanel.visibility = View.VISIBLE
+                openSettings()
                 return@setOnClickListener
             }
-            TunnelSettings.save(this, config)
-            binding.settingsPanel.visibility = View.GONE
-            updateSignOutVisibility()
-            TunnelService.start(this, config)
+            connect(config)
         }
 
         // The service owns the tunnel, so the status line mirrors its published
@@ -219,6 +245,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (BuildConfig.COMPUTER_USE_AVAILABLE && ::binding.isInitialized) renderComputerControl()
         if (::binding.isInitialized) renderCameraControl()
+        if (::binding.isInitialized) renderLocationControl()
     }
 
     override fun onStart() {
@@ -284,13 +311,24 @@ class MainActivity : AppCompatActivity() {
         ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
 
+    private fun renderLocationControl() {
+        binding.locationControlStatus.setText(
+            when {
+                !LocationSettings.isEnabled(this) -> R.string.location_control_off
+                LocationSettings.hasPermission(this) -> R.string.location_control_ready
+                else -> R.string.location_control_needs_permission
+            },
+        )
+    }
+
     private fun renderState(state: TunnelState?, text: String) {
         val stateColor = ContextCompat.getColor(
             this,
             when (state) {
                 TunnelState.Connected -> R.color.circuit_green
                 TunnelState.Connecting -> R.color.signal_amber
-                TunnelState.Disconnected, is TunnelState.Unauthorized, null -> R.color.infra_red
+                TunnelState.Disconnected, is TunnelState.Unauthorized -> R.color.infra_red
+                null -> R.color.graphene_grey
             },
         )
         binding.statusText.text = text
@@ -307,19 +345,11 @@ class MainActivity : AppCompatActivity() {
                 if (state == null) R.color.core_cyan else R.color.infra_red,
             ),
         )
-        binding.tunnelVisual.contentDescription = getString(
-            when (state) {
-                TunnelState.Connected -> R.string.tunnel_visual_connected
-                TunnelState.Connecting -> R.string.tunnel_visual_connecting
-                TunnelState.Disconnected -> R.string.tunnel_visual_reconnecting
-                is TunnelState.Unauthorized -> R.string.tunnel_visual_sign_in_required
-                null -> R.string.tunnel_visual_stopped
-            },
-        )
+        renderDiagramDestination(state)
         // A terminal auth failure needs the user to act: surface the panel that
         // holds Sign in (and the gateway/API-key fields) so the fix is one tap away.
         if (state is TunnelState.Unauthorized) {
-            binding.settingsPanel.visibility = View.VISIBLE
+            setSettingsVisible(true)
         }
     }
 
@@ -355,26 +385,195 @@ class MainActivity : AppCompatActivity() {
         if (wanted.isNotEmpty()) requestBluetoothPermissions.launch(wanted.toTypedArray())
     }
 
-    /**
-     * Build a [TunnelConfig] from the visible inputs, carrying the OAuth device
-     * id forward when the credential and gateway are unchanged from what was
-     * saved. Editing either field is treated as a fresh (API-key) credential
-     * with no bound device id.
-     */
     private fun configFromInputs(): TunnelConfig {
         val gatewayUrl = binding.gatewayUrlInput.text?.toString()?.trim().orEmpty()
-        val authToken = binding.apiKeyInput.text?.toString()?.trim().orEmpty()
         val stored = TunnelSettings.load(this)
-        // The OAuth device id is bound to the `ewc_` credential, not the endpoint,
-        // so keep it as long as the saved credential is still the one in the field.
-        // Editing the gateway URL must not drop it (that would leave the credential
-        // unusable); a manually pasted API key simply has no bound device id.
-        val deviceId = if (authToken == stored.authToken && authToken.startsWith("ewc_")) {
-            stored.deviceId
-        } else {
-            null
+        return if (gatewayUrl == stored.gatewayUrl) stored else TunnelConfig(gatewayUrl, authToken = "")
+    }
+
+    private fun connect(config: TunnelConfig) {
+        TunnelSettings.save(this, config)
+        renderConnection()
+        TunnelService.start(this, config)
+    }
+
+    private fun showApiKeyDialog() {
+        if (!canChangeConnection()) return
+        val gatewayUrl = binding.gatewayUrlInput.text?.toString()?.trim().orEmpty()
+        binding.gatewayUrlLayout.error = null
+        if (GatewayUrls.apiBaseFromWs(gatewayUrl) == null) {
+            binding.gatewayUrlLayout.error = getString(R.string.error_gateway_url)
+            binding.gatewayUrlInput.requestFocus()
+            return
         }
-        return TunnelConfig(gatewayUrl = gatewayUrl, authToken = authToken, deviceId = deviceId)
+        val keyBinding = DialogApiKeyBinding.inflate(layoutInflater)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.api_key_advanced_label)
+            .setView(keyBinding.root)
+            .setPositiveButton(R.string.action_connect, null)
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (!canChangeConnection()) return@setOnClickListener
+                val key = keyBinding.apiKeyInput.text?.toString()?.trim().orEmpty()
+                val stored = TunnelSettings.load(this)
+                val error = when {
+                    key.isEmpty() -> R.string.error_api_key
+                    key == stored.authToken && gatewayUrl != stored.gatewayUrl -> R.string.error_api_key_gateway
+                    key.startsWith("ewc_") -> R.string.error_api_key_device_token
+                    else -> null
+                }
+                if (error != null) {
+                    keyBinding.apiKeyLayout.error = getString(error)
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                connect(TunnelConfig(gatewayUrl, authToken = key))
+            }
+        }
+        dialog.show()
+    }
+
+    private fun openSettings() {
+        if (binding.settingsPanel.visibility == View.VISIBLE) {
+            binding.mainScroll.smoothScrollTo(0, binding.settingsPanel.top)
+        } else {
+            setSettingsVisible(true)
+            binding.settingsPanel.doOnNextLayout {
+                if (binding.settingsPanel.visibility == View.VISIBLE) {
+                    binding.mainScroll.smoothScrollTo(0, binding.settingsPanel.top)
+                }
+            }
+        }
+    }
+
+    private fun setSettingsVisible(visible: Boolean) {
+        binding.settingsPanel.visibility = if (visible) View.VISIBLE else View.GONE
+        binding.settingsButton.contentDescription = getString(
+            if (visible) R.string.action_hide_settings else R.string.action_show_settings,
+        )
+    }
+
+    private fun renderDiagramDestination(state: TunnelState?) {
+        val destination = getString(
+            when (Uri.parse(diagramGatewayUrl).host?.lowercase()) {
+                Uri.parse(TunnelSettings.DEFAULT_GATEWAY_URL).host -> R.string.tunnel_destination_demo
+                Uri.parse(TunnelSettings.MAIN_GATEWAY_URL).host -> R.string.tunnel_destination_release
+                else -> R.string.tunnel_destination_custom
+            },
+        )
+        binding.tunnelVisual.setDestination(destination)
+        val statusDescription = getString(
+            when (state) {
+                TunnelState.Connected -> R.string.tunnel_visual_connected
+                TunnelState.Connecting -> R.string.tunnel_visual_connecting
+                TunnelState.Disconnected -> R.string.tunnel_visual_reconnecting
+                is TunnelState.Unauthorized -> R.string.tunnel_visual_sign_in_required
+                null -> R.string.tunnel_visual_stopped
+            },
+        )
+        binding.tunnelVisual.contentDescription = getString(
+            R.string.tunnel_visual_destination, statusDescription, destination,
+        )
+    }
+
+    private fun renderConnection() {
+        val stored = TunnelSettings.load(this)
+        binding.gatewayUrlInput.setText(stored.gatewayUrl)
+        binding.gatewayUrlLayout.error = null
+        setSettingsVisible(!stored.isValid())
+        diagramGatewayUrl = stored.gatewayUrl
+        renderDiagramDestination(TunnelServiceState.state.value)
+        val selected = TunnelSettings.profiles(this).first { it.id == TunnelSettings.selectedProfileId(this) }
+        binding.connectionPicker.text = getString(R.string.connection_picker_label, connectionName(selected))
+        updateSignOutVisibility()
+    }
+
+    private fun connectionName(profile: TunnelSettings.Profile): String =
+        profile.name ?: when (profile.gatewayUrl) {
+            TunnelSettings.DEFAULT_GATEWAY_URL -> getString(R.string.connection_demo)
+            TunnelSettings.MAIN_GATEWAY_URL -> getString(R.string.connection_main)
+            else -> getString(R.string.connection_existing)
+        }
+
+    private fun canChangeConnection(): Boolean {
+        val message = when {
+            signInJob?.isActive == true -> R.string.connection_wait_for_sign_in
+            TunnelServiceState.state.value != null -> R.string.connection_disconnect_first
+            else -> return true
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        return false
+    }
+
+    private fun showConnections() {
+        if (!canChangeConnection()) return
+        val profiles = TunnelSettings.profiles(this)
+        val selectedId = TunnelSettings.selectedProfileId(this)
+        val choices = profiles.map { profile ->
+            val host = Uri.parse(profile.gatewayUrl).host.orEmpty()
+            val name = connectionName(profile)
+            if (host.isEmpty()) name else getString(R.string.connection_picker_item, name, host)
+        } + getString(R.string.connection_add)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.connection_picker_title)
+            .setSingleChoiceItems(choices.toTypedArray(), profiles.indexOfFirst { it.id == selectedId }) { dialog, index ->
+                dialog.dismiss()
+                if (!canChangeConnection()) return@setSingleChoiceItems
+                val profile = profiles.getOrNull(index)
+                if (profile == null) {
+                    chooseConnectionGateway()
+                } else if (profile.id != selectedId) {
+                    PendingSignInStore.clear(this)
+                    TunnelSettings.selectProfile(this, profile.id)
+                    renderConnection()
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun chooseConnectionGateway() {
+        val names = arrayOf(
+            getString(R.string.connection_demo),
+            getString(R.string.connection_main),
+            getString(R.string.connection_custom),
+        )
+        val gateways = arrayOf(TunnelSettings.DEFAULT_GATEWAY_URL, TunnelSettings.MAIN_GATEWAY_URL, "")
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.connection_gateway_title)
+            .setItems(names) { _, index -> nameNewConnection(gateways[index]) }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun nameNewConnection(gateway: String) {
+        val input = EditText(this).apply {
+            setSingleLine()
+            setHint(R.string.connection_name_hint)
+        }
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.connection_name_title)
+            .setView(input)
+            .setPositiveButton(R.string.connection_add, null)
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (!canChangeConnection()) return@setOnClickListener
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) {
+                    input.error = getString(R.string.connection_name_required)
+                    return@setOnClickListener
+                }
+                PendingSignInStore.clear(this)
+                TunnelSettings.addProfile(this, name, gateway)
+                renderConnection()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     /**
@@ -388,13 +587,17 @@ class MainActivity : AppCompatActivity() {
         val apiBase = GatewayUrls.apiBaseFromWs(gatewayUrl)
         if (apiBase == null) {
             binding.gatewayUrlLayout.error = getString(R.string.error_gateway_url)
-            binding.settingsPanel.visibility = View.VISIBLE
+            setSettingsVisible(true)
             return
         }
 
         val client = DeviceAuthClient(apiBase)
         val label = DeviceIdentityStore.deviceLabel()
-        val existingInstallation = TunnelSettings.clientInstallationId(this)
+        val existingInstallation = if (gatewayUrl == TunnelSettings.load(this).gatewayUrl) {
+            TunnelSettings.clientInstallationId(this)
+        } else {
+            null
+        }
         binding.signInButton.isEnabled = false
         Toast.makeText(this, R.string.sign_in_starting, Toast.LENGTH_SHORT).show()
 
@@ -463,14 +666,14 @@ class MainActivity : AppCompatActivity() {
                 deviceId = result.deviceId,
                 clientInstallationId = result.clientInstallationId,
             )
-            binding.gatewayUrlInput.setText(gatewayUrl)
-            binding.apiKeyInput.setText(result.accessToken)
-            binding.apiKeyLayout.error = null
-            binding.settingsPanel.visibility = View.GONE
-            updateSignOutVisibility()
+            renderConnection()
             Toast.makeText(this, R.string.sign_in_success, Toast.LENGTH_SHORT).show()
-            TunnelService.start(this, TunnelConfig(gatewayUrl, result.accessToken, result.deviceId))
             PendingSignInStore.clear(this)
+            // Dashboard approval can finish while the browser is in front.
+            // Android only lets us start the foreground service from a visible activity.
+            lifecycle.withResumed {
+                TunnelService.start(this, TunnelConfig(gatewayUrl, result.accessToken, result.deviceId))
+            }
         } catch (e: CancellationException) {
             // Lifecycle cancellation (e.g. the activity is destroyed): leave the
             // grant persisted so it can resume. Explicit user cancel clears it in
@@ -547,9 +750,7 @@ class MainActivity : AppCompatActivity() {
         PendingSignInStore.clear(this)
         TunnelService.stop(this)
         TunnelSettings.clearCredential(this)
-        binding.apiKeyInput.setText("")
-        binding.apiKeyLayout.error = null
-        binding.settingsPanel.visibility = View.VISIBLE
+        setSettingsVisible(true)
         updateSignOutVisibility()
 
         if (!canRevoke || apiBase == null) {

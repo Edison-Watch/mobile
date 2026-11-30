@@ -2,7 +2,7 @@
   <img src=".github/assets/banner.png" alt="SealGate — connect &amp; govern how AI interacts with your data" width="820">
 </p>
 
-<h1 align="center">SealGate Mobile Tunnel</h1>
+<h1 align="center">Seal Gate Tunnel</h1>
 
 <p align="center"><code>mobile-stdiod</code></p>
 
@@ -32,7 +32,7 @@ To reproduce: install the
 [latest release APK](https://github.com/Edison-Watch/mobile/releases/latest)
 (a debug build, the only public build with computer control), sign in, add
 Mobile Bash in the dashboard (see [Getting started](#getting-started)), turn
-on **Computer control** in the app and enable **Mobile Tunnel computer
+on **Computer control** in the app and enable **Seal Gate Tunnel computer
 control** in Android's Accessibility settings. Then point any MCP agent at
 SealGate and ask it to drive an app via `computer`.
 
@@ -54,7 +54,8 @@ jq '.devices[] | select(.rssi > -70)' /tmp/scan.json
 ```
 
 Run `device --help`, `battery --help`, `wifi --help`, `bluetooth --help`,
-`usb --help`, `camera --help`, or (in non-Play builds) `computer --help` to discover the Android CLI. It delegates to the same Kotlin
+`usb --help`, `camera --help`, `audio --help`, `location --help`, or (in non-Play builds)
+`computer --help` to discover the Android CLI. It delegates to the same Kotlin
 capability modules, including Bluetooth and USB control operations, so Android runtime
 permissions and on-device permission dialogs still apply.
 
@@ -66,6 +67,8 @@ permissions and on-device permission dialogs still apply.
 | `bluetooth` | BLE + classic Bluetooth: status, scan, GATT read/write, notify/indicate, RFCOMM/SPP, and pairing. |
 | `usb` | USB-OTG host access: enumerate devices, request permission, and raw bulk/control transfers. |
 | `camera` | Still-photo capture (`status`, `list`, `snap --lens front\|back --flash off\|on\|auto --zoom --width --height --quality`), returning the photo as a native MCP image. Off by default; enable the in-app toggle and grant the Camera permission. |
+| `audio` | Read media volume and its supported index range with `audio status`. Set an index with `audio set-volume <index>`. |
+| `location` | Check sharing with `location status` and read a cached approximate fix with `location last`. Enable Location sharing and grant approximate location on the phone. Fixes expire after five minutes. |
 | `computer` | Optional private-build cross-app observation and control, returning an MCP image and accessibility tree together. |
 
 Computer control is compiled into debug, private, and enterprise builds only;
@@ -125,8 +128,8 @@ install over an older release, uninstall the old app first. To build it yourself
    backend-issued device id, stores it, and starts the tunnel. Settings persist
    across restarts; the ongoing notification shows the live connection state.
 
-   Pasting a SealGate API key under **Or connect with an API key** and tapping
-   **Connect** still works as an alternative to signing in.
+   For API-key authentication, open **Settings → Advanced → API key**, enter
+   the key, and tap **Connect**.
 
    Sign-in reuses the shared device-auth flow the desktop daemon uses, under a
    dedicated `mobile` client id; the backend side lives in `edison-watch`
@@ -150,6 +153,12 @@ install over an older release, uninstall the old app first. To build it yourself
    If `mobilebash` is already taken in your organisation, pick any other
    prefix (say `mobilebash-alice`); the command is what matters, and the tool
    becomes `<prefix>_run`.
+
+Open **Settings → Connection** in Seal Gate Tunnel to save sign-ins for different
+accounts or dashboards. Disconnect, choose **Add connection**, select Demo,
+Main, or a custom gateway, and name the connection before signing in. Each
+profile retains its own sign-in, and the selected profile supplies the single
+active tunnel.
 
 While the service runs, it posts an ongoing notification:
 

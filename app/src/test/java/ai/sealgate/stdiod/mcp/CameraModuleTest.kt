@@ -72,7 +72,7 @@ class CameraModuleTest {
 
     @Test
     fun sourceErrorsStayInBandWithoutAnImageBlock() {
-        val module = CameraModule(FakeCameraSource(error = "camera capture is disabled in Mobile Tunnel"))
+        val module = CameraModule(FakeCameraSource(error = "camera capture is disabled in Seal Gate Tunnel"))
         val response = module.handle(request("camera_snap", "{}"))!!["result"]!!.jsonObject
         val content = response["content"]!!.jsonArray
 

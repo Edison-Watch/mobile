@@ -25,38 +25,82 @@ object TunnelSettings {
      */
     const val DEFAULT_GATEWAY_URL = "wss://demo-dashboard.sealgate.ai/api/v1/stdio-tunnel/ws"
 
+    const val MAIN_GATEWAY_URL = "wss://dashboard.sealgate.ai/api/v1/stdio-tunnel/ws"
+
+    data class Profile(val id: Int, val name: String?, val gatewayUrl: String)
+
+    fun selectedProfileId(context: Context): Int = prefs(context).getInt(KEY_SELECTED, 0)
+
+    fun profiles(context: Context): List<Profile> {
+        val prefs = prefs(context)
+        return (0 until prefs.getInt(KEY_COUNT, 1)).map { id ->
+            Profile(
+                id,
+                prefs.getString(profileKey(id, KEY_NAME), null),
+                prefs.getString(profileKey(id, KEY_GATEWAY_URL), null) ?: DEFAULT_GATEWAY_URL,
+            )
+        }
+    }
+
+    fun addProfile(context: Context, name: String, gatewayUrl: String) {
+        val prefs = prefs(context)
+        val id = prefs.getInt(KEY_COUNT, 1)
+        prefs.edit()
+            .putInt(KEY_COUNT, id + 1)
+            .putInt(KEY_SELECTED, id)
+            .putString(profileKey(id, KEY_NAME), name)
+            .putString(profileKey(id, KEY_GATEWAY_URL), gatewayUrl)
+            .apply()
+    }
+
+    fun selectProfile(context: Context, id: Int) {
+        val prefs = prefs(context)
+        require(id in 0 until prefs.getInt(KEY_COUNT, 1))
+        prefs.edit().putInt(KEY_SELECTED, id).apply()
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // Profile zero reads the existing keys so an app update retains its sign-in.
+    private fun profileKey(id: Int, key: String): String = if (id == 0) key else "profile_${id}_$key"
+    private fun key(context: Context, name: String): String = profileKey(selectedProfileId(context), name)
+
     fun load(context: Context): TunnelConfig {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = prefs(context)
         // A stored credential that no longer decrypts (e.g. restored to another
         // device where the Keystore key does not exist) reads as empty: the user
         // is signed out, which is the right outcome for an off-device credential.
-        val authToken = prefs.getString(KEY_AUTH_TOKEN, null)?.let { SecretCipher.decrypt(it) }
+        val authToken = prefs.getString(key(context, KEY_AUTH_TOKEN), null)?.let { SecretCipher.decrypt(it) }
         return TunnelConfig(
-            gatewayUrl = prefs.getString(KEY_GATEWAY_URL, null) ?: DEFAULT_GATEWAY_URL,
+            gatewayUrl = prefs.getString(key(context, KEY_GATEWAY_URL), null) ?: DEFAULT_GATEWAY_URL,
             authToken = authToken.orEmpty(),
-            deviceId = prefs.getString(KEY_DEVICE_ID, null)?.ifBlank { null },
+            deviceId = prefs.getString(key(context, KEY_DEVICE_ID), null)?.ifBlank { null },
         )
     }
 
     /** The client installation id from the last OAuth sign-in, if any. */
     fun clientInstallationId(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_CLIENT_INSTALLATION_ID, null)
+        prefs(context)
+            .getString(key(context, KEY_CLIENT_INSTALLATION_ID), null)
             ?.ifBlank { null }
 
     fun save(context: Context, config: TunnelConfig) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val previous = load(context)
+        prefs(context)
             .edit()
-            .putString(KEY_GATEWAY_URL, config.gatewayUrl)
-            .putString(KEY_AUTH_TOKEN, SecretCipher.encrypt(config.authToken))
+            .putString(key(context, KEY_GATEWAY_URL), config.gatewayUrl)
+            .putString(key(context, KEY_AUTH_TOKEN), SecretCipher.encrypt(config.authToken))
             .apply {
+                if (previous.authToken != config.authToken || previous.gatewayUrl != config.gatewayUrl) {
+                    remove(key(context, KEY_CLIENT_INSTALLATION_ID))
+                }
                 if (config.deviceId.isNullOrBlank()) {
-                    remove(KEY_DEVICE_ID)
+                    remove(key(context, KEY_DEVICE_ID))
                 } else {
-                    putString(KEY_DEVICE_ID, config.deviceId)
+                    putString(key(context, KEY_DEVICE_ID), config.deviceId)
                 }
             }
-            .remove(LEGACY_KEY_BASH_MODE)
+            .remove(key(context, LEGACY_KEY_BASH_MODE))
             .apply()
     }
 
@@ -72,13 +116,13 @@ object TunnelSettings {
         deviceId: String,
         clientInstallationId: String,
     ) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs(context)
             .edit()
-            .putString(KEY_GATEWAY_URL, gatewayUrl)
-            .putString(KEY_AUTH_TOKEN, SecretCipher.encrypt(accessToken))
-            .putString(KEY_DEVICE_ID, deviceId)
-            .putString(KEY_CLIENT_INSTALLATION_ID, clientInstallationId)
-            .remove(LEGACY_KEY_BASH_MODE)
+            .putString(key(context, KEY_GATEWAY_URL), gatewayUrl)
+            .putString(key(context, KEY_AUTH_TOKEN), SecretCipher.encrypt(accessToken))
+            .putString(key(context, KEY_DEVICE_ID), deviceId)
+            .putString(key(context, KEY_CLIENT_INSTALLATION_ID), clientInstallationId)
+            .remove(key(context, LEGACY_KEY_BASH_MODE))
             .apply()
     }
 
@@ -88,14 +132,17 @@ object TunnelSettings {
      * retyping it.
      */
     fun clearCredential(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs(context)
             .edit()
-            .remove(KEY_AUTH_TOKEN)
-            .remove(KEY_DEVICE_ID)
-            .remove(KEY_CLIENT_INSTALLATION_ID)
+            .remove(key(context, KEY_AUTH_TOKEN))
+            .remove(key(context, KEY_DEVICE_ID))
+            .remove(key(context, KEY_CLIENT_INSTALLATION_ID))
             .apply()
     }
 
+    private const val KEY_SELECTED = "selected_profile"
+    private const val KEY_COUNT = "profile_count"
+    private const val KEY_NAME = "name"
     private const val PREFS = "tunnel_settings"
     private const val KEY_GATEWAY_URL = "gateway_url"
     private const val KEY_AUTH_TOKEN = "auth_token"

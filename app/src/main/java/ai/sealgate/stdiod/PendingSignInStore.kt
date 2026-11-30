@@ -25,6 +25,7 @@ object PendingSignInStore {
     fun save(context: Context, gatewayUrl: String, grant: PendingGrant, expiresAtMillis: Long) {
         context.prefs()
             .edit()
+            .putInt(KEY_PROFILE_ID, TunnelSettings.selectedProfileId(context))
             .putString(KEY_GATEWAY_URL, gatewayUrl)
             .putString(KEY_DEVICE_CODE, SecretCipher.encrypt(grant.deviceCode))
             .putString(KEY_USER_CODE, grant.userCode)
@@ -43,6 +44,10 @@ object PendingSignInStore {
      */
     fun load(context: Context, nowMillis: Long = System.currentTimeMillis()): Saved? {
         val prefs = context.prefs()
+        if (prefs.getInt(KEY_PROFILE_ID, 0) != TunnelSettings.selectedProfileId(context)) {
+            clear(context)
+            return null
+        }
         val gatewayUrl = prefs.getString(KEY_GATEWAY_URL, null)
         val deviceCode = prefs.getString(KEY_DEVICE_CODE, null)?.let { SecretCipher.decrypt(it) }
         val userCode = prefs.getString(KEY_USER_CODE, null)
@@ -90,6 +95,7 @@ object PendingSignInStore {
     // outlast it, so the user would just watch it expire.
     private const val MIN_RESUME_SECONDS = 15
     private const val PREFS = "pending_sign_in"
+    private const val KEY_PROFILE_ID = "profile_id"
     private const val KEY_GATEWAY_URL = "gateway_url"
     private const val KEY_DEVICE_CODE = "device_code"
     private const val KEY_USER_CODE = "user_code"

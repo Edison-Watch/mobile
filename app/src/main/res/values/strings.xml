@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Mobile Tunnel</string>
+    <string name="app_name">Seal Gate Tunnel</string>
 
     <string name="action_connect">Connect</string>
     <string name="action_stop">Stop tunnel</string>
@@ -17,7 +17,7 @@
     <string name="local_tools_accessibility">Local tools: Device information, Battery, Wi-Fi, Bluetooth, USB, Camera, and optional private computer control</string>
     <string name="computer_control_title">Computer control</string>
     <string name="computer_control_off">Off</string>
-    <string name="computer_control_needs_accessibility">On · enable Mobile Tunnel in Accessibility settings</string>
+    <string name="computer_control_needs_accessibility">On · enable Seal Gate Tunnel in Accessibility settings</string>
     <string name="computer_control_ready">On · accessibility service connected</string>
     <string name="action_disable_computer">Stop computer control</string>
     <string name="camera_control_title">Camera</string>
@@ -31,10 +31,14 @@
     <string name="hint_gateway_url">Gateway URL</string>
     <string name="hint_api_key">SealGate API key</string>
     <string name="error_gateway_url">Use a wss:// URL (ws:// is allowed for local development)</string>
-    <string name="error_api_key">Sign in, or paste an API key from the dashboard</string>
+    <string name="error_api_key">Enter an API key from the dashboard.</string>
+    <string name="error_api_key_gateway">Enter an API key issued by this gateway.</string>
+    <string name="error_api_key_device_token">Use SealGate sign-in for a device credential.</string>
+    <string name="sign_in_to_connect">Sign in with SealGate to connect.</string>
 
     <string name="action_sign_in">Sign in with SealGate</string>
-    <string name="api_key_advanced_label">Or connect with an API key</string>
+    <string name="api_key_advanced_label">API key</string>
+    <string name="advanced_settings">Advanced</string>
     <string name="sign_in_starting">Starting sign-in…</string>
     <string name="sign_in_dialog_title">Approve this device</string>
     <string name="sign_in_dialog_intro">In the SealGate dashboard, go to</string>
@@ -59,8 +63,8 @@
     <string name="tunnel_visual_reconnecting">Diagram: the secure connection between this phone and the SealGate gateway was interrupted and is reconnecting automatically.</string>
     <string name="tunnel_visual_sign_in_required">Diagram: this phone is disconnected from the SealGate gateway because its credential is no longer valid; sign in again to reconnect.</string>
 
-    <string name="tunnel_channel_name">Mobile Tunnel</string>
-    <string name="tunnel_channel_description">Ongoing status of the Mobile Tunnel secure bridge.</string>
+    <string name="tunnel_channel_name">Seal Gate Tunnel</string>
+    <string name="tunnel_channel_description">Ongoing status of the Seal Gate Tunnel secure bridge.</string>
     <string name="notification_route">Phone  →  SealGate</string>
     <string name="notification_route_computer">Phone  →  SealGate · COMPUTER CONTROL ON</string>
     <string name="notification_diagram_description">Diagram showing a secure connection between this phone and the SealGate gateway.</string>
@@ -70,4 +74,27 @@
     <string name="tunnel_state_sign_in_required">Sign-in required</string>
     <string name="tunnel_state_update_required">Update required</string>
     <string name="tunnel_state_org_not_enabled">Not enabled for your org</string>
+    <string name="location_control_title">Location sharing</string>
+    <string name="location_control_off">Off</string>
+    <string name="location_control_ready">On · share approximate location with Mobile Bash</string>
+    <string name="location_control_needs_permission">On · grant approximate location in Android settings</string>
+    <string name="connection_picker_label">Connection · %1$s</string>
+    <string name="connection_picker_item">%1$s (%2$s)</string>
+    <string name="connection_picker_title">Connections</string>
+    <string name="connection_add">Add connection</string>
+    <string name="connection_gateway_title">Choose a dashboard</string>
+    <string name="connection_demo">Demo dashboard</string>
+    <string name="connection_main">Main dashboard</string>
+    <string name="connection_custom">Custom gateway</string>
+    <string name="connection_existing">Existing connection</string>
+    <string name="connection_name_title">Name this connection</string>
+    <string name="connection_name_hint">Account or workspace name</string>
+    <string name="connection_name_required">Enter a name</string>
+    <string name="connection_disconnect_first">Disconnect before switching connections.</string>
+    <string name="connection_wait_for_sign_in">Finish or cancel sign-in before switching connections.</string>
+    <string name="tunnel_source_phone">Phone</string>
+    <string name="tunnel_destination_demo">Demo</string>
+    <string name="tunnel_destination_release">Release</string>
+    <string name="tunnel_destination_custom">Custom</string>
+    <string name="tunnel_visual_destination">%1$s Destination: %2$s.</string>
 </resources>
